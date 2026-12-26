@@ -19,6 +19,7 @@ import {
 import type { POIItem, StopItem, TripPlan } from '@/types/protocol';
 import { searchPois } from '@/services/api';
 import { useTripStore } from '@/stores/tripStore';
+import { describeParty, partyHeadcount } from '@/utils/budget';
 import {
   formatDistance,
   formatMealLabel,
@@ -408,9 +409,13 @@ export const BudgetAndBookingPanel: React.FC<{ plan: TripPlan }> = ({
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[11px] text-slate-500">
-              {intercityCost > 0
-                ? `费用为高德参考单人预估（已含选定跨城火车票 ¥${intercityCost}）`
-                : '费用为高德参考单人预估（可在下方查询往返高铁/火车票并计入总预算）'}
+              {plan.party
+                ? `费用按 ${describeParty(plan.party)}（共 ${partyHeadcount(plan.party)} 人）折算${
+                    intercityCost > 0 ? `，已含选定跨城火车票 ¥${intercityCost}` : '，儿童/老人优惠票价以景区公示为准'
+                  }`
+                : intercityCost > 0
+                  ? `费用为高德参考单人预估（已含选定跨城火车票 ¥${intercityCost}）`
+                  : '费用为高德参考单人预估（可在下方查询往返高铁/火车票并计入总预算）'}
             </div>
             <div className="text-base font-extrabold text-slate-900 flex items-center gap-1.5 mt-0.5">
               <Wallet className="w-4 h-4 text-emerald-600" />

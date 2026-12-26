@@ -5,8 +5,10 @@ import type {
   RouteSegment,
   StopItem,
   TransportMode,
+  TripParty,
 } from '../../../shared/protocol.ts';
 import { isValidCoord } from './amapNormalize.ts';
+import { partyHeadcount, partyRoomCount } from './party.ts';
 
 export function haversineMeters(a: Location, b: Location): number {
   if (!isValidCoord(a) || !isValidCoord(b)) return 0;
@@ -85,21 +87,30 @@ export function optimizeDayStopsIfDetour(
   return stops;
 }
 
-function estimateModeMetersCost(mode: TransportMode, meters: number): number {
+/**
+ * 单人票价/车费估算：
+ * - 打车/自驾按车计（riders 不影响），公共交通（地铁/公交/综合公共交通）按人头乘 riders
+ */
+function estimateModeMetersCost(mode: TransportMode, meters: number, riders = 1): number {
   const km = Math.max(0, meters) / 1000;
+  const people = Math.max(1, Math.round(riders));
   if (mode === 'driving') {
     return Math.max(14, Math.round(10 + km * 2.5));
   }
   if (mode === 'subway' || mode === 'transit') {
-    return Math.max(3, Math.round(2 + km * 0.35));
+    return Math.max(3, Math.round(2 + km * 0.35)) * people;
   }
   if (mode === 'bus') {
-    return Math.max(2, Math.round(2 + km * 0.22));
+    return Math.max(2, Math.round(2 + km * 0.22)) * people;
   }
   return 0;
 }
 
-function estimateSegmentCost(seg: RouteSegment, dayMode: TransportMode): number {
+function estimateSegmentCost(
+  seg: RouteSegment,
+  dayMode: TransportMode,
+  riders = 1
+): number {
   const segMode = seg.mode || dayMode;
   const totalDist = Number.isFinite(seg.distance) ? Math.max(0, seg.distance) : 0;
 
@@ -111,41 +122,44 @@ function estimateSegmentCost(seg: RouteSegment, dayMode: TransportMode): number 
     if (relayDriveMeters > 0) {
       const transitMeters = Math.max(0, totalDist - relayDriveMeters);
       return (
-        estimateModeMetersCost(segMode, transitMeters) +
+        estimateModeMetersCost(segMode, transitMeters, riders) +
         estimateModeMetersCost('driving', relayDriveMeters)
       );
     }
   }
 
-  return estimateModeMetersCost(segMode, totalDist);
+  return estimateModeMetersCost(segMode, totalDist, riders);
 }
 
-function estimateDayTransportCost(day: DayPlan): number {
+function estimateDayTransportCost(day: DayPlan, riders = 1): number {
   if (day.stops.length === 0) return 0;
   const dayMode: TransportMode = day.transportation || 'driving';
   const segs = day.route_segments ?? [];
 
   if (segs.length > 0) {
-    return segs.reduce((sum, seg) => sum + estimateSegmentCost(seg, dayMode), 0);
+    return segs.reduce((sum, seg) => sum + estimateSegmentCost(seg, dayMode, riders), 0);
   }
 
   if (day.stops.length < 2) {
-    return dayMode === 'driving' ? 20 : dayMode === 'walking' ? 0 : 4;
+    return dayMode === 'driving' ? 20 : dayMode === 'walking' ? 0 : 4 * Math.max(1, riders);
   }
   let approxSum = 0;
   for (let i = 0; i < day.stops.length - 1; i++) {
     const d = Math.round(
       haversineMeters(day.stops[i].location, day.stops[i + 1].location) * 1.28
     );
-    approxSum += estimateModeMetersCost(dayMode, d);
+    approxSum += estimateModeMetersCost(dayMode, d, riders);
   }
   return approxSum;
 }
 
 export function computeAuthoritativeBudget(
   days: DayPlan[],
-  intercityCost = 0
+  intercityCost = 0,
+  party?: TripParty
 ): Budget {
+  const headcount = partyHeadcount(party);
+  const rooms = partyRoomCount(party);
   let totalAttractions = 0;
   let totalMeals = 0;
   let totalHotels = 0;
@@ -153,19 +167,21 @@ export function computeAuthoritativeBudget(
 
   for (const day of days) {
     if (day.hotel && Number.isFinite(day.hotel.price_per_night)) {
-      totalHotels += Math.max(0, Math.round(day.hotel.price_per_night));
+      // 房价按房间计：按同行人数折算房间数后乘算，而不是固定 1 间
+      totalHotels += Math.max(0, Math.round(day.hotel.price_per_night)) * rooms;
     }
 
     for (const stop of day.stops) {
-      const cost = Number.isFinite(stop.cost) ? Math.max(0, Math.round(stop.cost)) : 0;
+      const unitCost = Number.isFinite(stop.cost) ? Math.max(0, Math.round(stop.cost)) : 0;
+      // 门票与人均餐费都要乘同行人数（高德只给单一标价时按该标价全额计，不做儿童/老人票档臆造）
       if (stop.kind === 'meal') {
-        totalMeals += cost;
+        totalMeals += unitCost * headcount;
       } else {
-        totalAttractions += cost;
+        totalAttractions += unitCost * headcount;
       }
     }
 
-    estimatedTransport += estimateDayTransportCost(day);
+    estimatedTransport += estimateDayTransportCost(day, headcount);
   }
 
   const safeIntercity = Number.isFinite(intercityCost)

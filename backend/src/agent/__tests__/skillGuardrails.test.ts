@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TripPlan } from '../../../../shared/protocol.ts';
 import { closeCacheDb } from '../../cache/sqliteCache.ts';
 import { makeTestPlan } from '../../utils/__tests__/fixture.ts';
+import { computeAuthoritativeBudget } from '../../utils/tspOptimizer.ts';
 import {
   enforceAllowedDayMutations,
   isToolAllowedForSkill,
@@ -716,5 +717,42 @@ describe('微调「越改越少」回归验证', () => {
     expect(result.trip_plan.days[1].stops.map((s) => s.name)).toEqual(
       plan.days[1].stops.map((s) => s.name)
     );
+  });
+});
+
+describe('同行人数微调：代码解析 + 预算按人数重算', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('「人数改成3人，2大1小」直接按人数重算预算，且不触发任何大模型/高德调用', async () => {
+    const plan = makeTwoDayPlan();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await chatAdjustTripWithAgent({
+      message: '人数改成3人，2大1小',
+      trip_plan: plan,
+      history: [],
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.updated).toBe(true);
+    expect(result.trip_plan.party).toMatchObject({ adults: 2, children: 1 });
+
+    const soloBudget = computeAuthoritativeBudget(plan.days);
+    expect(result.trip_plan.budget.total_attractions).toBe(soloBudget.total_attractions * 3);
+    expect(result.trip_plan.budget.total_meals).toBe(soloBudget.total_meals * 3);
+    // 2 成人 + 1 名 12 岁以下儿童仍按 1 间房
+    expect(result.trip_plan.budget.total_hotels).toBe(soloBudget.total_hotels);
+  });
+
+  it('纯问句里顺带报人数（“我们3人怎么玩”）仍走只读问答，不被抢答成预算播报', () => {
+    const decision = routeChatSkill({
+      message: '我们3人怎么玩比较顺路？',
+      plan: makeTwoDayPlan(),
+    });
+    expect(decision.skill).toBe('answer_trip_qa');
+    expect(decision.editActions).not.toContain('change_party');
   });
 });

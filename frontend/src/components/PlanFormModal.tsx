@@ -514,14 +514,14 @@ export const PlanFormModal: React.FC = () => {
           {/* 自由要求 */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              额外定制要求（选填）
+              额外定制要求（选填，可写同行人数与年龄）
             </label>
             <textarea
               rows={2}
               disabled={isGenerating}
               value={freeText}
               onChange={(e) => setFreeText(e.target.value)}
-              placeholder="如：住在西街附近，每天不超过4个点，想吃姜母鸭和石花膏..."
+              placeholder="如：2大1小（孩子6岁）、带一位70岁老人，住在西街附近，每天不超过4个点..."
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>

@@ -145,7 +145,7 @@ export interface StopItem {
   start_time?: string;
   /** 建议停留时长（分钟） */
   visit_duration: number;
-  /** 预估单人花费：门票或人均餐费（元） */
+  /** 高德标清单人价：门票或人均餐费（元），预算汇总时按同行人数折算 */
   cost: number;
   /** 高德评分（0 ~ 5） */
   rating?: number;
@@ -249,6 +249,24 @@ export interface SelectedTrainTicket {
   arrival_transit_tip?: string;
 }
 
+/**
+ * 同行人员构成（来源：自由文本解析或对话微调）
+ * 预算按该构成折算：门票/餐饮×总人数、住宿×房间数、地铁公交×总人数、打车按车计。
+ * 高德仅返回单一标价时不做儿童/老人票价臆造，票价优惠以景区现场公示为准。
+ */
+export interface TripParty {
+  /** 成人（15~64 岁）人数 */
+  adults: number;
+  /** 儿童（15 岁以下）人数 */
+  children: number;
+  /** 老人（65 岁及以上）人数 */
+  seniors: number;
+  /** 儿童年龄（可选，与 children 顺序对应） */
+  child_ages?: number[];
+  /** 解析来源原文（如 "2大1小，孩子6岁"） */
+  raw_text?: string;
+}
+
 /** 顶层完整旅行计划对象 */
 export interface TripPlan extends ModelSourceMeta {
   plan_id: string;
@@ -271,6 +289,8 @@ export interface TripPlan extends ModelSourceMeta {
   selected_outbound_train?: SelectedTrainTicket;
   /** 已选定的返程火车/高铁车次与席别票价 */
   selected_return_train?: SelectedTrainTicket;
+  /** 同行人员构成（表单自由文本解析或对话微调），缺省视为 1 人 */
+  party?: TripParty;
 }
 
 // ==================== 7 个接口入参与出参定义 ====================

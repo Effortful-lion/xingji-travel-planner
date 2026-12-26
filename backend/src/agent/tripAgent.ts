@@ -47,6 +47,12 @@ import {
   optimizeDayStopsIfDetour,
 } from '../utils/tspOptimizer.ts';
 import {
+  describeParty,
+  detectPartyAdjustment,
+  parsePartyFromFreeText,
+  partyHeadcount,
+} from '../utils/party.ts';
+import {
   checkInputGuardrail,
   enforceAllowedDayMutations,
   isToolAllowedForSkill,
@@ -1524,6 +1530,8 @@ export async function planTripWithAgent(
   // 若自由备注中夹带越狱/套取提示词指令，代码层直接剥离忽略，防止污染检索或诱导泄露
   const freeTextGuard = checkInputGuardrail(rawFreeText, rawDest);
   const customFreeText = freeTextGuard.blocked ? '' : rawFreeText;
+  // 同行人数与年龄结构写在同一段自由文本里，由代码解析后统一驱动预算折算
+  const party = parsePartyFromFreeText(customFreeText);
 
   const destCtx = await resolveDestinationContext(rawDest, signal, customFreeText);
   hooks?.onStage?.(`🗺️ 行迹正在检索「${rawDest}」高德真实景点、地道美食、住宿与天气...`);
@@ -1725,8 +1733,9 @@ export async function planTripWithAgent(
     overall_suggestions:
       safeSuggestions ||
       `- 📌 预约避坑：热门博物院与核心景区建议提前 3~5 天在官方公众号实名预约\n- 🚫 闭馆与错峰：多数公立博物馆周一闭馆，核心地标建议早 09:00 前首批入园\n- 🚇 落地与市内交通：${effectiveCityTitle}核心景点间优先搭乘地铁或打车接驳，早晚高峰预留弹性时间\n- 🧥 天气与穿衣：出行前请查询临近实时预报并留意昼夜温差，备好舒适平底步行鞋`,
-    budget: computeAuthoritativeBudget(days),
+    budget: computeAuthoritativeBudget(days, 0, party),
     updated_at: new Date().toISOString(),
+    ...(party ? { party } : {}),
     ...(cleanOriginCity ? { origin_city: cleanOriginCity } : {}),
   };
 }
@@ -1772,6 +1781,42 @@ export async function chatAdjustTripWithAgent(
       reply: safeReply,
       updated: false,
       trip_plan: currentPlan,
+    };
+  }
+
+  // 分支 A2：同行人数微调（"我们改成4人"、"一家三口，孩子6岁"）——
+  // 人数写在同一段自由文本里，代码解析后直接重算预算，无需额外一轮大模型
+  const partyAdjust =
+    decision.skill === 'edit_itinerary' ? detectPartyAdjustment(message) : undefined;
+  const otherEditActions = decision.editActions.filter((a) => a !== 'change_party');
+  if (partyAdjust && otherEditActions.length === 0) {
+    const headcount = partyHeadcount(partyAdjust);
+    const perPersonIntercity =
+      (currentPlan.selected_outbound_train?.seat_cost ?? 0) +
+      (currentPlan.selected_return_train?.seat_cost ?? 0);
+    const nextBudget = computeAuthoritativeBudget(
+      currentPlan.days,
+      Math.round(perPersonIntercity * headcount),
+      partyAdjust
+    );
+    const reply =
+      `已按「${describeParty(partyAdjust) || `${headcount} 人`}」共 ${headcount} 人重算预算：` +
+      `门票 ¥${nextBudget.total_attractions} · 餐饮 ¥${nextBudget.total_meals} · ` +
+      `住宿 ¥${nextBudget.total_hotels} · 市内交通 ¥${nextBudget.total_transportation}` +
+      `${nextBudget.total_intercity ? ` · 跨城火车 ¥${nextBudget.total_intercity}` : ''}，` +
+      `合计约 ¥${nextBudget.total}。门票与餐饮按高德标价×人数估算，` +
+      `儿童/老人优惠票价高德未提供，实际以景区现场公示为准。`;
+    hooks?.onTextDelta?.(reply);
+    return {
+      ...getLlmModelSourceMeta(llmContext),
+      reply,
+      updated: true,
+      trip_plan: {
+        ...currentPlan,
+        party: partyAdjust,
+        budget: nextBudget,
+        updated_at: new Date().toISOString(),
+      },
     };
   }
 
@@ -2069,6 +2114,7 @@ export async function chatAdjustTripWithAgent(
   const prevIntercityCost =
     (currentPlan.selected_outbound_train?.seat_cost ?? 0) +
     (currentPlan.selected_return_train?.seat_cost ?? 0);
+  const nextParty = partyAdjust ?? currentPlan.party;
 
   const safeUpdatedTips = sanitizeAssistantOutput(
     (safeSubmission.overall_suggestions || '').trim(),
@@ -2082,8 +2128,13 @@ export async function chatAdjustTripWithAgent(
     end_date: addDays(normalizedStart, newDaysCount - 1),
     days: updatedDays,
     overall_suggestions: safeUpdatedTips || currentPlan.overall_suggestions,
-    budget: computeAuthoritativeBudget(updatedDays, prevIntercityCost),
+    budget: computeAuthoritativeBudget(
+      updatedDays,
+      Math.round(prevIntercityCost * partyHeadcount(nextParty)),
+      nextParty
+    ),
     updated_at: new Date().toISOString(),
+    ...(nextParty ? { party: nextParty } : {}),
   };
 
   return {

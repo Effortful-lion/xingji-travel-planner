@@ -1,4 +1,5 @@
 import type { TripPlan } from '../../../shared/protocol.ts';
+import { detectPartyAdjustment } from '../utils/party.ts';
 import {
   checkInputGuardrail,
   type GuardrailBlockReason,
@@ -21,6 +22,7 @@ export type EditActionKind =
   | 'change_hotel'
   | 'resize_days'
   | 'enrich_day'
+  | 'change_party'
   | 'general_edit';
 
 export interface SkillRouteDecision {
@@ -189,6 +191,11 @@ function detectEditActions(message: string): {
     actions.add('enrich_day');
   }
 
+  // 同行人数 / 年龄结构调整（"我们一家三口，孩子6岁"、"改成4人"）：无需改动站点，仅重算预算
+  if (detectPartyAdjustment(message)) {
+    actions.add('change_party');
+  }
+
   // 换酒店住宿
   if (
     /(?:换(?:一)?家(?:酒店|民宿|客栈|住宿)|(?:酒店|住宿|民宿).*(?:换成|改成|换到)|住到.+附近)/.test(
@@ -299,7 +306,17 @@ export function routeChatSkill(params: {
   }
 
   const explicitDays = extractExplicitDayNumbers(trimmed, totalDays);
-  const { actions: editActions, allowTotalDaysChange } = detectEditActions(trimmed);
+  const detected = detectEditActions(trimmed);
+  let editActions = detected.actions;
+  const allowTotalDaysChange = detected.allowTotalDaysChange;
+  // 纯问句里顺带报人数（"我们3人怎么玩"）不算人数改写，交给只读问答回答，避免抢答变预算播报
+  if (
+    editActions.length === 1 &&
+    editActions[0] === 'change_party' &&
+    /[？?]|(?:怎么|怎样|如何|多少|哪|吗|建议|推荐|好玩|值得)/.test(trimmed)
+  ) {
+    editActions = [];
+  }
   const hasExplicitEdit = editActions.length > 0;
 
   // 若用户在地图选中了某个站点并说“把这个景点删掉/换掉”，自动把该站点所在天纳入聚焦提示

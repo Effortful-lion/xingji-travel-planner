@@ -29,6 +29,8 @@ const ACTION_PLAYBOOK_NOTES: Record<EditActionKind, string> = {
     '【更换住宿步骤】先调用 search_more_places 检索目标商圈或档次的酒店/民宿获取 ref_*，更新对应天的 hotel_ref_id（保留当天 keep_* 站点列表），立即调用 submit_trip_plan。',
   resize_days:
     '【增减总天数步骤】在 submit_trip_plan 中显式传入新的 total_days，若增加天数请先调 search_more_places 检索新一天的新景点与餐饮 ref_*（切勿与已有天重复）。',
+  change_party:
+    '【同行人数调整步骤】不要在 days 里增删站点，也不要自报预算数字；系统会解析用户消息中的人数/年龄并按人数重算门票、餐饮、住宿与市内交通预算，你只需用自然语言确认人数构成变化即可。',
   general_edit:
     '【局部微调步骤】如需新地点先调 search_more_places 获取 ref_*，随后调用 submit_trip_plan 提交发生变动的那几天。',
 };

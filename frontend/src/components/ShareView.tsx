@@ -5,6 +5,7 @@ import { useTripStore } from '@/stores/tripStore';
 import { MapCanvas } from './MapCanvas';
 import { formatDuration, formatMealLabel, formatTransportLabel, getDayColor } from '@/utils/format';
 import { buildAmapNavigationToUri } from '@/utils/geo';
+import { partyHeadcount } from '@/utils/budget';
 
 /** 好友分享的只读行程查看页：展示完整行程 + 地图，不能编辑 */
 export const ShareView: React.FC<{ plan: TripPlan; onExit: () => void }> = ({ plan, onExit }) => {
@@ -115,7 +116,9 @@ export const ShareView: React.FC<{ plan: TripPlan; onExit: () => void }> = ({ pl
           {budget && (
             <div className="bg-white border border-slate-200/90 rounded-2xl p-3 text-xs">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="font-bold text-slate-800">预算明细（单人）</span>
+                <span className="font-bold text-slate-800">
+                  预算明细（{plan.party ? `${partyHeadcount(plan.party)} 人` : '单人'}）
+                </span>
                 <span className="font-extrabold text-emerald-700">总计 ¥{budget.total}</span>
               </div>
               <div className="grid grid-cols-4 gap-2">

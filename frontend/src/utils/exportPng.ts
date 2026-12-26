@@ -1,5 +1,6 @@
 import type { DayPlan, TripPlan } from '@/types/protocol';
 import { formatMealLabel, formatTransportLabel } from './format';
+import { partyHeadcount } from './budget';
 
 /** 导出「行程长图」PNG：标题 + 天气 + 预算 + 每天站点清单 + 每天路线示意图（纯 canvas 绘制，无外部依赖） */
 
@@ -225,7 +226,11 @@ function drawPlan(ctx: Ctx, plan: TripPlan): number {
     ctx.fill();
     ctx.fillStyle = INK;
     ctx.font = `bold 26px ${FONT}`;
-    ctx.fillText('预算明细（单人）', PAD + 20, y + 44);
+    ctx.fillText(
+      plan.party ? `${partyHeadcount(plan.party)} 人预算明细` : '预算明细（单人）',
+      PAD + 20,
+      y + 44
+    );
     ctx.fillStyle = '#047857';
     ctx.font = `bold 30px ${FONT}`;
     ctx.textAlign = 'right';

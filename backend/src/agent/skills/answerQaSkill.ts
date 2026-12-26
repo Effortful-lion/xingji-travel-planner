@@ -1,5 +1,6 @@
 import type { TripPlan } from '../../../../shared/protocol.ts';
 import type { LlmChatMessage } from '../../services/llmClient.ts';
+import { describeParty, partyHeadcount } from '../../utils/party.ts';
 import { sanitizeUntrustedPoiText } from '../guardrails.ts';
 import { buildXingjiBasePrompt } from '../prompts/basePrompt.ts';
 import { formatWeatherFactBlock } from './planTripSkill.ts';
@@ -20,9 +21,13 @@ export function formatReadOnlyPlanSnapshot(plan: TripPlan): string {
       ? `，已选跨城火车票 ¥${b.total_intercity}`
       : '（尚未绑定跨城往返大交通车票）';
 
+  const partyNote = plan.party
+    ? `（已按${describeParty(plan.party)}共 ${partyHeadcount(plan.party)} 人折算，门票/餐饮×人数、住宿×房间数）`
+    : '（按 1 人估算）';
+
   const header = [
     `目的地：${plan.city}｜日期：${plan.start_date} ~ ${plan.end_date}（共 ${plan.travel_days} 天）`,
-    `预算汇总：总预估 ¥${b.total}（门票 ¥${b.total_attractions}，住宿 ¥${b.total_hotels}，餐饮 ¥${b.total_meals}，市内交通 ¥${b.total_transportation}${intercityPart}）`,
+    `预算汇总：总预估 ¥${b.total}${partyNote}（门票 ¥${b.total_attractions}，住宿 ¥${b.total_hotels}，餐饮 ¥${b.total_meals}，市内交通 ¥${b.total_transportation}${intercityPart}）`,
     `天气预报：${formatWeatherFactBlock(plan.weather_info ?? [], plan.travel_days)}`,
   ];
 

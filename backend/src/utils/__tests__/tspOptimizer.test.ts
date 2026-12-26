@@ -79,4 +79,64 @@ describe('权威预算计算', () => {
     const walking = makeDay({ stops: [stop('a', 'A', loc(30))], transportation: 'walking' });
     expect(computeAuthoritativeBudget([walking]).total_transportation).toBe(0);
   });
+
+  it('按同行人数折算门票/餐饮/公共交通，住宿按房间数折算', () => {
+    const day = makeDay({
+      hotel: {
+        name: '酒店',
+        address: '地址',
+        location: loc(30),
+        price_per_night: 450,
+        type: '舒适型酒店',
+      },
+      stops: [
+        stop('a', '景点', loc(30), { cost: 40 }),
+        stop('b', '午餐', loc(30.01), { kind: 'meal', cost: 90 }),
+      ],
+      route_segments: [
+        { from_index: 0, to_index: 1, mode: 'subway', distance: 1500, duration: 1200, path: [] },
+      ],
+    });
+
+    // 2 成人 + 1 儿童：门票 40×3、餐饮 90×3、地铁 3×3，住宿仍按 1 间
+    const three = computeAuthoritativeBudget([day], 0, {
+      adults: 2,
+      children: 1,
+      seniors: 0,
+    });
+    expect(three.total_attractions).toBe(120);
+    expect(three.total_meals).toBe(270);
+    expect(three.total_hotels).toBe(450);
+    expect(three.total_transportation).toBe(9);
+    expect(three.total).toBe(849);
+
+    // 4 成人：住宿按 2 间计
+    const four = computeAuthoritativeBudget([day], 0, {
+      adults: 4,
+      children: 0,
+      seniors: 0,
+    });
+    expect(four.total_hotels).toBe(900);
+    expect(four.total_attractions).toBe(160);
+    expect(four.total_transportation).toBe(12);
+    expect(four.total).toBe(1432);
+  });
+
+  it('打车按车计价，不随同行人数翻倍', () => {
+    const day = makeDay({
+      transportation: 'driving',
+      stops: [stop('a', '景点', loc(30)), stop('b', '景点', loc(30.01))],
+      route_segments: [
+        { from_index: 0, to_index: 1, mode: 'driving', distance: 2000, duration: 600, path: [] },
+      ],
+    });
+    const solo = computeAuthoritativeBudget([day]);
+    const family = computeAuthoritativeBudget([day], 0, {
+      adults: 2,
+      children: 1,
+      seniors: 0,
+    });
+    expect(family.total_transportation).toBe(solo.total_transportation);
+    expect(family.total_transportation).toBe(15);
+  });
 });

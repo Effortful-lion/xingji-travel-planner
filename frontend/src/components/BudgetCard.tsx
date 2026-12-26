@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NotebookPen, TrainFront, Wallet } from 'lucide-react';
 import { useTripStore } from '@/stores/tripStore';
+import { describeParty, partyHeadcount, partyRoomCount } from '@/utils/budget';
 
 const SPEND_KEY = 'trip_planner_actual_spend_v1';
 
@@ -48,6 +49,10 @@ export const BudgetCard: React.FC = () => {
   if (!tripPlan) return null;
 
   const { budget } = tripPlan;
+  const party = tripPlan.party;
+  const partyLabel = describeParty(party);
+  const headcount = partyHeadcount(party);
+  const rooms = partyRoomCount(party);
   const intercityCost = budget.total_intercity ?? 0;
   const baseItems: Array<{
     key: keyof ActualSpend;
@@ -80,7 +85,9 @@ export const BudgetCard: React.FC = () => {
       <div className="flex items-center justify-between mb-2.5 gap-2">
         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 min-w-0">
           <Wallet className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span className="truncate">单人预算明细</span>
+          <span className="truncate">
+            {partyLabel ? `${headcount} 人预算明细` : '单人预算明细'}
+          </span>
           {intercityCost > 0 ? (
             <button
               type="button"
@@ -119,6 +126,13 @@ export const BudgetCard: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {partyLabel && (
+        <div className="mb-2 text-[10px] leading-relaxed text-slate-500">
+          按 {partyLabel}（共 {headcount} 人）折算：门票/餐饮×人数、住宿 {rooms} 间/晚、地铁公交×人数、打车按车计；
+          高德未提供儿童/老人票价时按标价全额计，优惠以景区现场公示为准。
+        </div>
+      )}
 
       <div
         className={`grid gap-2 ${

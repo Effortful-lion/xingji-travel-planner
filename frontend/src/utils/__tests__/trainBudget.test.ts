@@ -116,4 +116,19 @@ describe('前端跨城火车票与行程总预算联动计算', () => {
     expect(withRoundTrip.total_intercity).toBe(1031);
     expect(withRoundTrip.total).toBe(base.total + 1031);
   });
+
+  it('按同行人数折算：门票/餐饮×人数、住宿按房间数、火车票按人头', () => {
+    const plan = makeMinimalPlan();
+    plan.party = { adults: 2, children: 1, seniors: 0 };
+
+    const threePeople = recalculatePlanBudget(plan);
+    expect(threePeople.total_attractions).toBe(54 * 3);
+    expect(threePeople.total_meals).toBe(48 * 3);
+    // 12 岁以下儿童与成人同住，住宿仍 1 间
+    expect(threePeople.total_hotels).toBe(360);
+    expect(threePeople.total_transportation).toBe(3 * 3);
+
+    plan.party = { adults: 4, children: 0, seniors: 0 };
+    expect(recalculatePlanBudget(plan).total_hotels).toBe(360 * 2);
+  });
 });
