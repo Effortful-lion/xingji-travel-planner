@@ -65,7 +65,7 @@ jobs:
       - name: Validate build artifacts
         run: |
           test -f frontend/dist/index.html
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.ref }}" = "refs/heads/deploy" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.ref }}" = "refs/heads/main" ] || [ "${{ github.ref }}" = "refs/heads/deploy" ]; then
             if [ -z "${{ secrets.VITE_AMAP_JS_KEY }}" ]; then
               echo "::error::缺少仓库 Secret VITE_AMAP_JS_KEY，构建出的前端将无法加载高德地图"
               exit 1
@@ -89,7 +89,7 @@ jobs:
   deploy:
     name: Deploy to 43.134.28.181
     needs: ci
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/deploy')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/deploy'))
     runs-on: ubuntu-latest
     environment: production
     steps:
